@@ -295,7 +295,7 @@ const tts = ('speechSynthesis' in window) ? {
   speak: t => new Promise(res => { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'ko-KR'; u.rate = .9; u.onend = res; u.onerror = res; speechSynthesis.speak(u); }),
   stop: () => { speechSynthesis.cancel(); return Promise.resolve(); } } : null;
 const dl = { save: async ({filename, data}) => { const a = document.createElement('a'); a.href = URL.createObjectURL(data); a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); } };
-const FORM = '', MAIL = 'seunji@yonsei.ac.kr';
+const FORM = '', PADLET = '', PADEMBED = '', GAS = 'https://script.google.com/macros/s/AKfycbzTHgI2US4bGPylgGYKv1x9n3hSCn8CZd0b1oFqr7xAmIL1aQZfb_ECX26K9xMvRsls/exec', MAIL = 'seunji@yonsei.ac.kr';
 
 if (CONTACT) document.getElementById('contact').textContent = '연락처: ' + CONTACT;
 
@@ -358,6 +358,17 @@ function detail(p){
   </div></section>`;
 }
 function helloHTML(title){
+  if (GAS) return `<div class="panel hello" id="hello"><h3>${title} <em>(선택)</em></h3>
+   <form id="hi"><label>이름 대신 부를 말<input id="hiName" maxlength="12" placeholder="예: 하늘이네"></label>
+   <label>한 줄 응원<textarea id="hiMsg" maxlength="80" placeholder="예: 아이랑 과일을 세어 봤어요. 고마워요!"></textarea></label>
+   <button class="btn main" type="submit" id="hiBtn">남기기</button></form>
+   <p class="status" id="hiStatus">이름이나 연락처는 받지 않아요. 남긴 응원은 이 페이지에 함께 보여요.</p>
+   <ul class="wall" id="wall"></ul></div>`;
+  const pad = PADEMBED;
+  if (pad) return `<div class="panel hello" id="hello"><h3>${title}</h3>
+    <p class="status" style="margin:0 0 12px">응원 게시판에 한 줄 남겨 주세요. 이름은 적지 않아도 돼요.</p>
+    <div style="border:1.5px solid var(--edge);border-radius:12px;overflow:hidden;background:#fff"><iframe src="${pad}" title="응원 게시판" loading="lazy" allow="camera;microphone;geolocation" style="display:block;width:100%;height:560px;border:0"></iframe></div>
+    <p class="status"><a href="${PADLET}" target="_blank" rel="noopener">게시판을 새 창에서 크게 보기</a></p></div>`;
   const go = FORM
     ? `<a class="btn main" href="${FORM}" target="_blank" rel="noopener">응원의 한마디 남기기</a><p class="status">구글 폼이 새 창으로 열려요. 이름이나 연락처는 적지 않아도 돼요.</p>`
     : `<a class="btn main" href="mailto:${MAIL}?subject=${encodeURIComponent('[집에서 함께하는 AI 놀이] 응원의 한마디')}">메일로 응원 보내기</a><p class="status">메일 앱이 열리지 않으면 ${MAIL} 로 보내 주세요.</p>`;
@@ -444,9 +455,32 @@ function wireSave(p){
   };
 }
 
-function wireHello(p){}
+function renderWall(rows){
+  const wall = document.getElementById('wall'); if (!wall) return;
+  wall.innerHTML = rows.slice(0, 12).map(x => { const play = PLAYS.find(p => p.id === x.play);
+    return `<li>${esc(x.msg || '')}<small>${esc(x.name || '함께한 가족')}${play ? ' · ' + esc(play.label) : ''}</small></li>`; }).join('');
+}
+async function loadWall(){ try { const r = await fetch(GAS, {cache: 'no-store'}); renderWall(await r.json()); } catch (e) { const st = document.getElementById('hiStatus'); if (st) st.textContent = '응원을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.'; } }
+function wireHello(p){
+  if (!GAS) return;
+  const f = document.getElementById('hi'), st = document.getElementById('hiStatus'), btn = document.getElementById('hiBtn');
+  loadWall();
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const msg = document.getElementById('hiMsg').value.trim(), name = document.getElementById('hiName').value.trim();
+    if (!msg) { st.textContent = '한 줄 응원을 적어 주세요.'; return; }
+    btn.disabled = true; st.textContent = '남기는 중이에요…';
+    try {
+      await fetch(GAS, {method: 'POST', mode: 'no-cors', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify({msg: msg.slice(0, 80), name: name.slice(0, 12), play: p.id})});
+      st.textContent = '고마워요! 응원이 남겨졌어요.'; document.getElementById('hiMsg').value = '';
+      renderWall([{msg, name, play: p.id}, ...[...document.querySelectorAll('#wall li')].map(li => ({msg: li.firstChild.textContent, name: li.querySelector('small').textContent.split(' · ')[0]}))]);
+      setTimeout(loadWall, 2500);
+    } catch (err) { st.textContent = '남기지 못했어요. 잠시 뒤 다시 해 주세요.'; }
+    btn.disabled = false;
+  };
+}
 
-document.getElementById('cheer').onclick = () => { const h = document.getElementById('hello'); if (h) { h.scrollIntoView({behavior:'smooth', block:'center'}); } };
+document.getElementById('cheer').onclick = () => { const h = document.getElementById('hello'); if (h) { h.scrollIntoView({behavior:'smooth', block:'center'}); const t = document.getElementById('hiMsg'); if (t && !t.closest('[hidden]')) setTimeout(() => t.focus({preventScroll:true}), 400); } };
 window.addEventListener('hashchange', () => route(true));
 route(false);
 
